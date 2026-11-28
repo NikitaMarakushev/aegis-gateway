@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/yourusername/aegis-gateway/internal/config"
+	"github.com/yourusername/aegis-gateway/internal/middleware"
+	"github.com/yourusername/aegis-gateway/internal/proxy"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+	slog.SetDefault(logger)
+
+	cfg, err := config.Load("configs/routes.yaml")
+	if err != nil {
+		logger.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+
+	router := proxy.NewRouter()
+
+	for _, route := range cfg.Routes {
+		handler, err := proxy.NewProxyHandler(route.Backend, route.Timeout, logger)
+		if err != nil {
+			logger.Error("failed to create proxy handler", "path", route.Path, "error", err)
+			os.Exit(1)
+		}
+		router.AddRoute(route.Path, route.Backend, handler)
+		logger.Info("route registered", "path", route.Path, "backend", route.Backend)
+	}
+
+	var httpHandler http.Handler = router
+	httpHandler = middleware.Logging(logger)(httpHandler)
+
+	addr := fmt.Sprintf(":%d", cfg.Server.Port)
+	server := &http.Server{
+		Addr:         addr,
+		Handler:      httpHandler,
+		ReadTimeout:  cfg.Server.ReadTimeout,
+		WriteTimeout: cfg.Server.WriteTimeout,
+	}
+
+	go func() {
+		logger.Info("starting server", "addr", addr)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error("server error", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	logger.Info("shutting down server...")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(ctx); err != nil {
+		logger.Error("server forced to shutdown", "error", err)
+		os.Exit(1)
+	}
+
+	logger.Info("server stopped")
+}

@@ -1,0 +1,19 @@
+# Бинарники
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+*.test
+
+*.prof
+
+vendor/
+
+.env
+.envrc
+
+*.log
+tmp/

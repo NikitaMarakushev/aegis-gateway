@@ -1,0 +1,15 @@
+server:
+  port: 8080
+  read_timeout: 10s
+  write_timeout: 10s
+
+routes:
+  - path: /api/users
+    backend: http://localhost:8081
+    timeout: 5s
+  - path: /api/orders
+    backend: http://localhost:8082
+    timeout: 5s
+  - path: /
+    backend: http://localhost:8080
+    timeout: 5s
