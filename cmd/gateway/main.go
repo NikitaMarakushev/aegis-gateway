@@ -10,16 +10,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/NikitaMarakushev/aegis-gateway/internal/cluster"
 	"github.com/NikitaMarakushev/aegis-gateway/internal/config"
-	"github.com/NikitaMarakushev/aegis-gateway/internal/observability"
 	"github.com/NikitaMarakushev/aegis-gateway/internal/middleware"
+	"github.com/NikitaMarakushev/aegis-gateway/internal/observability"
 	"github.com/NikitaMarakushev/aegis-gateway/internal/proxy"
+	"github.com/NikitaMarakushev/aegis-gateway/internal/ratelimit"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	}))
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
 	telemetryShutdown, err := observability.InitTelemetry(context.Background(), logger)
@@ -29,6 +29,17 @@ func main() {
 	}
 	defer telemetryShutdown()
 
+	gossipPort := 9080 
+	joinAddr := os.Getenv("JOIN_ADDR")
+	
+	clus, err := cluster.NewCluster(gossipPort, joinAddr, logger)
+	if err != nil {
+		logger.Error("failed to init cluster", "error", err)
+		os.Exit(1)
+	}
+
+	distLimiter := ratelimit.NewDistributedLimiter(clus.ClusterSize, 100)
+
 	cfg, err := config.Load("configs/routes.yaml")
 	if err != nil {
 		logger.Error("failed to load config", "error", err)
@@ -36,7 +47,6 @@ func main() {
 	}
 
 	router := proxy.NewRouter()
-
 	for _, route := range cfg.Routes {
 		handler, err := proxy.NewProxyHandler(route.Backend, route.Timeout, logger)
 		if err != nil {
@@ -48,9 +58,11 @@ func main() {
 	}
 
 	var httpHandler http.Handler = router
+	
 	httpHandler = observability.TracingMiddleware(httpHandler)
 	httpHandler = middleware.RequestID(httpHandler)
-	httpHandler = middleware.Logging(logger)(httpHandler)  
+	httpHandler = middleware.RateLimitMiddleware(distLimiter, logger)(httpHandler)
+	httpHandler = middleware.Logging(logger)(httpHandler)
 
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
 	server := &http.Server{
@@ -61,7 +73,7 @@ func main() {
 	}
 
 	go func() {
-		logger.Info("starting server", "addr", addr)
+		logger.Info("starting server", "addr", addr, "gossip_port", gossipPort)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("server error", "error", err)
 			os.Exit(1)
@@ -73,7 +85,6 @@ func main() {
 	<-quit
 
 	logger.Info("shutting down server...")
-
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -81,6 +92,5 @@ func main() {
 		logger.Error("server forced to shutdown", "error", err)
 		os.Exit(1)
 	}
-
 	logger.Info("server stopped")
 }
