@@ -29,6 +29,7 @@ func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 			next.ServeHTTP(rw, r)
 
 			logger.Info("request completed",
+				"request_id", GetRequestID(r.Context()),
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", rw.statusCode,

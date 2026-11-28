@@ -10,9 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/yourusername/aegis-gateway/internal/config"
-	"github.com/yourusername/aegis-gateway/internal/middleware"
-	"github.com/yourusername/aegis-gateway/internal/proxy"
+	"github.com/NikitaMarakushev/aegis-gateway/internal/config"
+	"github.com/NikitaMarakushev/aegis-gateway/internal/observability"
+	"github.com/NikitaMarakushev/aegis-gateway/internal/middleware"
+	"github.com/NikitaMarakushev/aegis-gateway/internal/proxy"
 )
 
 func main() {
@@ -20,6 +21,13 @@ func main() {
 		Level: slog.LevelInfo,
 	}))
 	slog.SetDefault(logger)
+
+	telemetryShutdown, err := observability.InitTelemetry(context.Background(), logger)
+	if err != nil {
+		logger.Error("failed to init telemetry", "error", err)
+		os.Exit(1)
+	}
+	defer telemetryShutdown()
 
 	cfg, err := config.Load("configs/routes.yaml")
 	if err != nil {
@@ -40,7 +48,9 @@ func main() {
 	}
 
 	var httpHandler http.Handler = router
-	httpHandler = middleware.Logging(logger)(httpHandler)
+	httpHandler = observability.TracingMiddleware(httpHandler)
+	httpHandler = middleware.RequestID(httpHandler)
+	httpHandler = middleware.Logging(logger)(httpHandler)  
 
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
 	server := &http.Server{

@@ -22,11 +22,13 @@ func NewProxyHandler(backendURL string, timeout time.Duration, logger *slog.Logg
 
 	proxy := httputil.NewSingleHostReverseProxy(backend)
 
-	proxy.Transport = &http.Transport{
+	baseTransport := &http.Transport{
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 100,
 		IdleConnTimeout:     90 * time.Second,
 	}
+
+	proxy.Transport = newCBTransport(backendURL, baseTransport)
 
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		logger.Error("proxy error", "backend", backendURL, "error", err)
