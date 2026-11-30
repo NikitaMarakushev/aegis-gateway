@@ -1,0 +1,31 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+
+  gateway-node1:
+    build: .
+    environment:
+      - CONFIG_PATH=configs/routes.yaml
+    ports:
+      - "8080:8080"
+      - "9080:9080"
+      - "9080:9080/udp"
+    restart: unless-stopped
+
+  gateway-node2:
+    build: .
+    environment:
+      - CONFIG_PATH=configs/routes.yaml
+      - JOIN_ADDR=gateway-node1:9080
+    ports:
+      - "8085:8080"
+      - "9085:9080"
+      - "9085:9080/udp"
+    depends_on:
+      - gateway-node1
+    restart: unless-stopped

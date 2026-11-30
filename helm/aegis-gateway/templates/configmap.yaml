@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "aegis-gateway.fullname" . }}-config
+data:
+  routes.yaml: |-
+{{ .Values.config.routes | indent 4 }}

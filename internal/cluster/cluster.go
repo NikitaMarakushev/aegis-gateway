@@ -30,7 +30,7 @@ func NewCluster(port int, joinAddr string, logger *slog.Logger) (*Cluster, error
 	cfg := memberlist.DefaultLocalConfig()
 	cfg.Name = nodeName
 	cfg.BindPort = port
-	cfg.BindAddr = "127.0.0.1"
+	cfg.BindAddr = "0.0.0.0"
 	cfg.Logger = slog.NewLogLogger(logger.Handler(), slog.LevelDebug)
 
 	c := &Cluster{

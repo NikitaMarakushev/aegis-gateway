@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-
+ 	_ "net/http/pprof"
 	"github.com/NikitaMarakushev/aegis-gateway/internal/cluster"
 	"github.com/NikitaMarakushev/aegis-gateway/internal/config"
 	"github.com/NikitaMarakushev/aegis-gateway/internal/middleware"
@@ -75,6 +75,14 @@ func main() {
 		ReadTimeout:  cfg.Server.ReadTimeout,
 		WriteTimeout: cfg.Server.WriteTimeout,
 	}
+
+	debugPort := cfg.Server.Port + 10000
+	go func() {
+		logger.Info("starting debug server", "addr", fmt.Sprintf(":%d", debugPort))
+		if err := http.ListenAndServe(fmt.Sprintf(":%d", debugPort), nil); err != nil {
+			logger.Error("debug server error", "error", err)
+		}
+	}()
 
 	go func() {
 		logger.Info("starting server", "addr", addr, "gossip_port", gossipPort)

@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aegis-gateway.fullname" . }}
+  labels:
+    app: aegis-gateway
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: aegis-gateway
+  template:
+    metadata:
+      labels:
+        app: aegis-gateway
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: debug
+              containerPort: 18080
+              protocol: TCP
+            - name: gossip
+              containerPort: 9080
+              protocol: TCP
+          
+          env:
+            - name: JOIN_ADDR
+              value: "aegis-gateway-0.aegis-gateway-headless.default.svc.cluster.local:9080"
+            - name: CONFIG_PATH
+              value: "/app/configs/routes.yaml"
+
+          volumeMounts:
+            - name: config-volume
+              mountPath: /app/configs
+
+          livenessProbe:
+            httpGet:
+              path: /debug/pprof/
+              port: debug
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          readinessProbe:
+            httpGet:
+              path: /debug/pprof/
+              port: debug
+            initialDelaySeconds: 3
+            periodSeconds: 5
+
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      
+      volumes:
+        - name: config-volume
+          configMap:
+            name: {{ include "aegis-gateway.fullname" . }}-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "aegis-gateway.fullname" . }}-headless
+spec:
+  clusterIP: None
+  selector:
+    app: aegis-gateway
+  ports:
+    - name: gossip
+      port: 9080
+      targetPort: gossip

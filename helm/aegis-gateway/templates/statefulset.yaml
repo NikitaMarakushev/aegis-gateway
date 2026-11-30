@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "aegis-gateway.fullname" . }}
+spec:
+  serviceName: {{ include "aegis-gateway.fullname" . }}-headless
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "aegis-gateway.name" . }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "aegis-gateway.name" . }}
+    spec:
+      containers:
+        - name: gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+            - containerPort: 9080
+              name: gossip
+          env:
+            - name: CONFIG_PATH
+              value: "/etc/aegis/routes.yaml"
+            - name: JOIN_ADDR
+              value: "{{ include "aegis-gateway.fullname" . }}-0.{{ include "aegis-gateway.fullname" . }}-headless:9080"
+          volumeMounts:
+            - name: config-volume
+              mountPath: /etc/aegis
+      volumes:
+        - name: config-volume
+          configMap:
+            name: {{ include "aegis-gateway.fullname" . }}-config

@@ -1,0 +1,8 @@
+server:
+  port: 8085
+  read_timeout: 10s
+  write_timeout: 10s
+routes:
+  - path: /api/users
+    backend: http://mock-backend:8081
+    timeout: 5s

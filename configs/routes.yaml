@@ -5,11 +5,8 @@ server:
 
 routes:
   - path: /api/users
-    backend: http://localhost:8081
-    timeout: 5s
+    backend: http://backend:8081
   - path: /api/orders
-    backend: http://localhost:8082
-    timeout: 5s
+    backend: http://backend:8081
   - path: /
-    backend: http://localhost:8080
-    timeout: 5s
+    backend: http://backend:8081

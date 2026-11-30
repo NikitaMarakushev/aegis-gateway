@@ -1,0 +1,21 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/nikitamarakushev/aegis-gateway
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+config:
+  routes: |
+    server:
+      port: 8080
+      read_timeout: 10s
+      write_timeout: 10s
+    routes:
+      - path: /api/users
+        backend: http://mock-backend-service:8081
+        timeout: 5s
