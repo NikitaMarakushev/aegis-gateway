@@ -29,7 +29,18 @@ func main() {
 	}
 	defer telemetryShutdown()
 
-	gossipPort := 9080 
+	configPath := os.Getenv("CONFIG_PATH")
+	if configPath == "" {
+		configPath = "configs/routes.yaml"
+	}
+	
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		logger.Error("failed to load config", "error", err, "path", configPath)
+		os.Exit(1)
+	}
+
+	gossipPort := cfg.Server.Port + 1000
 	joinAddr := os.Getenv("JOIN_ADDR")
 	
 	clus, err := cluster.NewCluster(gossipPort, joinAddr, logger)
@@ -39,12 +50,6 @@ func main() {
 	}
 
 	distLimiter := ratelimit.NewDistributedLimiter(clus.ClusterSize, 100)
-
-	cfg, err := config.Load("configs/routes.yaml")
-	if err != nil {
-		logger.Error("failed to load config", "error", err)
-		os.Exit(1)
-	}
 
 	router := proxy.NewRouter()
 	for _, route := range cfg.Routes {
@@ -58,7 +63,6 @@ func main() {
 	}
 
 	var httpHandler http.Handler = router
-	
 	httpHandler = observability.TracingMiddleware(httpHandler)
 	httpHandler = middleware.RequestID(httpHandler)
 	httpHandler = middleware.RateLimitMiddleware(distLimiter, logger)(httpHandler)
