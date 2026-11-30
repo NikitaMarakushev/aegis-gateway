@@ -3,6 +3,7 @@ module github.com/NikitaMarakushev/aegis-gateway
 go 1.26.0
 
 require (
+	github.com/fsnotify/fsnotify v1.10.1
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/memberlist v0.7.0
 	github.com/sony/gobreaker v1.0.0
