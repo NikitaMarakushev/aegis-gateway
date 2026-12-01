@@ -98,6 +98,11 @@ func main() {
 	<-quit
 
 	logger.Info("shutting down server...")
+	
+	if err := clus.Leave(2 * time.Second); err != nil {
+		logger.Error("failed to leave cluster gracefully", "error", err)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -105,5 +110,7 @@ func main() {
 		logger.Error("server forced to shutdown", "error", err)
 		os.Exit(1)
 	}
+	
+	telemetryShutdown()
 	logger.Info("server stopped")
 }
